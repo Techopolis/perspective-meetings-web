@@ -135,8 +135,40 @@ header {
 }
 .device {
   margin-left: auto;
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.9rem;
   color: var(--muted);
+}
+.account-button {
+  padding: 5px 12px 5px 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.account-button bdi {
+  max-width: min(15rem, 38vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.account-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #23465a;
+  color: #e0f5ff;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.account-avatar img {
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
 }
 .tools {
   gap: 2px;
@@ -438,6 +470,10 @@ dialog .link {
   }
   .device {
     margin-left: 0;
+  }
+  .device:has(.account-button) {
+    margin-left: auto;
+    justify-content: flex-end;
   }
   .row {
     padding: 8px 1px;

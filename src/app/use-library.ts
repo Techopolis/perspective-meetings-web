@@ -58,7 +58,7 @@ export function useLibrary(user: User | null, loading: boolean) {
     if (loading) return;
     if (user) {
       if (!user.emailVerified) {
-        setProblem("Choose My Techopolis to verify your email or sign out.");
+        setProblem("Select your account name to verify your email or sign out.");
         return;
       }
       let current = true;

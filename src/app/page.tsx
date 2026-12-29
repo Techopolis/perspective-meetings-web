@@ -420,7 +420,9 @@ function LibraryScreen({ account }: { account: Account }) {
                   ? "Try a different search."
                   : trash
                     ? "Deleted meetings will appear here."
-                    : "Add a link or import a Perspective Meetings JSON file from Apple or Windows."}
+                    : user && !folder
+                      ? "Your My Techopolis library is empty. To bring over existing meetings, export them to JSON in the Apple or Windows app, then import the file here."
+                      : "Add a link or import a Perspective Meetings JSON file from Apple or Windows."}
               </p>
               {!query && !trash && (
                 <button className="outline" disabled={disabled} onClick={() => importer.current?.click()}>
@@ -506,10 +508,16 @@ function LibraryScreen({ account }: { account: Account }) {
               <h3>Privacy and storage</h3>
               <p>
                 {user
-                  ? "Changes save online, including full meeting links and passcodes. Choose Sync now to get the latest library. To bring in local meetings, choose My Techopolis and then Import from this browser. This leaves your browser copy intact."
+                  ? "Changes save online, including full meeting links and passcodes. Choose Sync now to get the latest library. To bring in local meetings, select your account name and then Import from this browser. This leaves your browser copy intact."
                   : "Anyone using this browser profile can read local meetings. Clearing site data removes them. Signing in opens a separate cloud library."}{" "}
                 Keep exports private.
               </p>
+              {user && (
+                <p>
+                  Your account picture comes from Gravatar using a hash of your verified email address.
+                  Apple private relay addresses are skipped. If no photo is available, you’ll see initials.
+                </p>
+              )}
               <button className="primary" onClick={() => show(null)}>
                 Done
               </button>

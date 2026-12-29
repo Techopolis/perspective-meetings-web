@@ -19,8 +19,9 @@ import {
   type Auth,
   type User,
 } from "firebase/auth";
-import { Cloud, Laptop, LogIn, RefreshCw } from "lucide-react";
+import { Laptop, LogIn, RefreshCw } from "lucide-react";
 import { prepareApple } from "../lib/apple";
+import { accountProfile, gravatarUrl } from "../lib/profile";
 import { providerProblem, type Provider } from "../lib/providers";
 import { Modal } from "./modal";
 
@@ -83,6 +84,40 @@ function authProblem(e: unknown, provider?: Provider) {
     return "This account needs a second sign-in step that Meetings does not yet support.";
   if (provider) return providerProblem(provider, code);
   return "Could not complete the request. Check your My Techopolis email and password or try again later.";
+}
+
+function AccountAvatar({ email, initials }: { email: string; initials: string }) {
+  const [src, setSrc] = useState<string>();
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    gravatarUrl(email)
+      .then((url) => {
+        if (active) setSrc(url);
+      })
+      .catch(() => {
+        // Initials remain available when Web Crypto or Gravatar is unavailable.
+      });
+    return () => {
+      active = false;
+    };
+  }, [email]);
+  return (
+    <span className="account-avatar" aria-hidden="true">
+      {!loaded && initials}
+      {src && (
+        <img
+          src={src}
+          alt=""
+          width="32"
+          height="32"
+          referrerPolicy="no-referrer"
+          onLoad={() => setLoaded(true)}
+          onError={() => setSrc(undefined)}
+        />
+      )}
+    </span>
+  );
 }
 
 export function AccountControls({
@@ -189,10 +224,11 @@ export function AccountControls({
     });
   }
 
+  const profile = user && accountProfile(user);
   if (loading) return <span className="device">Opening library…</span>;
   return (
     <div className="device">
-      {user ? (
+      {user && profile ? (
         <>
           {user.emailVerified && (
             <button disabled={busy} onClick={refresh}>
@@ -201,15 +237,22 @@ export function AccountControls({
             </button>
           )}
           <button
-            className="outline"
+            className="outline account-button"
+            aria-label={profile.name + ", My Techopolis account"}
+            aria-haspopup="dialog"
+            title={profile.name}
             disabled={busy}
             onClick={() => {
               choose("Sign in");
               setOpen(true);
             }}
           >
-            <Cloud />
-            My Techopolis
+            <AccountAvatar
+              key={profile.avatarEmail}
+              email={profile.avatarEmail}
+              initials={profile.initials}
+            />
+            <bdi>{profile.name}</bdi>
           </button>
         </>
       ) : (
