@@ -18,10 +18,13 @@ jobs:
       - name: Run tests, check types and build
         run: docker build -t meetings-test .
       - name: Check the running release
+        shell: bash
         run: |
           docker run -d --name meetings -e RELEASE_SHA="$GITHUB_SHA" -p 127.0.0.1:3000:3000 meetings-test
           trap 'docker logs meetings; docker rm -f meetings' EXIT
-          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/api/health |
-            jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .revision == $sha'
+          # Docker can accept a connection before Node is listening, then reset it.
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 \
+            http://127.0.0.1:3000/api/health -o "$RUNNER_TEMP/health.json"
+          jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .revision == $sha' "$RUNNER_TEMP/health.json"
           curl -fsS http://127.0.0.1:3000/ | grep -F 'Perspective Meetings' > /dev/null
           curl -fsS http://127.0.0.1:3000/meetings.svg > /dev/null
