@@ -42,6 +42,8 @@ jobs:
             http://127.0.0.1:3000/api/health -o "$RUNNER_TEMP/health.json"
           jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .revision == $sha' "$RUNNER_TEMP/health.json"
           curl -fsS http://127.0.0.1:3000/ | grep -F 'Perspective Meetings' > /dev/null
-          curl -fsS http://127.0.0.1:3000/meetings.svg > /dev/null
+          for icon in meetings-32.png meetings-128.png apple-touch-icon.png; do
+            curl -fsS "http://127.0.0.1:3000/$icon" | cmp - "public/$icon"
+          done
           curl -fsS http://127.0.0.1:3000/api/v1/auth/config | jq -e '.firebase == null'
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/sync/snapshot)" = 401

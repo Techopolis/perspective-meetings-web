@@ -128,9 +128,10 @@ header {
 }
 .brand:before {
   content: "";
-  background: url(/meetings.svg) center/contain no-repeat;
+  background: url(/meetings-128.png) center/contain no-repeat;
   width: 40px;
   height: 40px;
+  border-radius: 22%;
   flex: none;
 }
 .device {
