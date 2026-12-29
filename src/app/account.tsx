@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Script from "next/script";
 import { getApps, initializeApp } from "firebase/app";
 import {
   browserPopupRedirectResolver,
@@ -11,6 +12,7 @@ import {
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -18,6 +20,7 @@ import {
   type User,
 } from "firebase/auth";
 import { Cloud, Laptop, LogIn, RefreshCw } from "lucide-react";
+import { prepareApple } from "../lib/apple";
 import { providerProblem, type Provider } from "../lib/providers";
 import { Modal } from "./modal";
 
@@ -25,6 +28,7 @@ export function useAccount() {
   const [auth, setAuth] = useState<Auth | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [appleServiceId, setAppleServiceId] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -37,12 +41,13 @@ export function useAccount() {
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) throw Error();
-      const { firebase, providers = [] } = await response.json();
+      const { firebase, providers = [], appleServiceId } = await response.json();
       if (!active) return;
       if (!firebase) return setLoading(false);
       const app = getApps()[0] ?? initializeApp(firebase);
       const instance = initializeAuth(app, { persistence: browserSessionPersistence });
       setProviders(providers);
+      setAppleServiceId(appleServiceId);
       setAuth(instance);
       unsubscribe = onAuthStateChanged(instance, (current) => {
         if (!active) return;
@@ -61,12 +66,13 @@ export function useAccount() {
       unsubscribe?.();
     };
   }, []);
-  return { user, auth, providers, loading, unavailable };
+  return { user, auth, providers, appleServiceId, loading, unavailable };
 }
 export type Account = ReturnType<typeof useAccount>;
 
 function authProblem(e: unknown, provider?: Provider) {
-  const code = (e as { code?: string })?.code;
+  const problem = e as { code?: string; error?: string };
+  const code = problem?.code ?? problem?.error;
   if (code === "auth/network-request-failed") return "Check your connection and try again.";
   if (code === "auth/too-many-requests") return "Too many attempts. Please wait a few minutes.";
   if (code === "auth/weak-password" || code === "auth/password-does-not-meet-requirements")
@@ -90,7 +96,7 @@ export function AccountControls({
   refresh: () => void;
   copyLocal?: () => void;
 }) {
-  const { auth, user, providers, loading, unavailable } = account;
+  const { auth, user, providers, appleServiceId, loading, unavailable } = account;
   const [open, setOpen] = useState(!!user && !user.emailVerified);
   const emailField = useRef<HTMLInputElement>(null);
   const firstProvider = useRef<HTMLButtonElement>(null);
@@ -98,6 +104,27 @@ export function AccountControls({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [appleLoaded, setAppleLoaded] = useState(false);
+  const [appleFailed, setAppleFailed] = useState(false);
+  const [startApple, setStartApple] = useState<Awaited<ReturnType<typeof prepareApple>>>();
+  const showApple = open && !user && mode !== "Reset password" && !!appleServiceId;
+
+  useEffect(() => {
+    setStartApple(undefined);
+    if (!showApple || sending || !appleLoaded) return;
+    if (!window.AppleID) return setAppleFailed(true);
+    let active = true;
+    prepareApple(window.AppleID.auth, appleServiceId, window.location.origin)
+      .then((start) => {
+        if (active) setStartApple(() => start);
+      })
+      .catch(() => {
+        if (active) setAppleFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [showApple, appleLoaded, appleServiceId, sending]);
 
   useEffect(() => {
     if (open) (firstProvider.current ?? emailField.current)?.focus();
@@ -123,12 +150,18 @@ export function AccountControls({
   }
   function signInWithProvider(name: Provider, button: HTMLButtonElement) {
     if (!auth || sending) return;
-    const provider = name === "Google" ? new GoogleAuthProvider() : new OAuthProvider("apple.com");
-    if (name === "Google") provider.setCustomParameters({ prompt: "select_account" });
-    else provider.addScope("email");
     // Keep popup creation in the original click event, including in Safari.
     void perform(async () => {
-      await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+      if (name === "Apple" && appleServiceId) {
+        if (!startApple) throw Error("Apple sign-in unavailable");
+        const credential = new OAuthProvider("apple.com").credential(await startApple());
+        await signInWithCredential(auth, credential);
+      } else {
+        const provider = name === "Google" ? new GoogleAuthProvider() : new OAuthProvider("apple.com");
+        if (name === "Google") provider.setCustomParameters({ prompt: "select_account" });
+        else provider.addScope("email");
+        await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+      }
       setOpen(false);
     }, name).then(() => {
       // Browsers may drop focus while the popup owns the sign-in interaction.
@@ -297,13 +330,20 @@ export function AccountControls({
               </p>
               {mode !== "Reset password" && providers.length > 0 && (
                 <>
+                  {showApple && (
+                    <Script
+                      src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js"
+                      onReady={() => setAppleLoaded(true)}
+                      onError={() => setAppleFailed(true)}
+                    />
+                  )}
                   <div className="sign-in-providers">
                     {providers.map((name, index) => (
                       <button
                         key={name}
                         type="button"
                         ref={index === 0 ? firstProvider : undefined}
-                        disabled={sending}
+                        disabled={sending || (name === "Apple" && showApple && !startApple)}
                         onClick={(event) => signInWithProvider(name, event.currentTarget)}
                       >
                         <img
@@ -315,6 +355,9 @@ export function AccountControls({
                       </button>
                     ))}
                   </div>
+                  {showApple && appleFailed && (
+                    <p role="status">Apple sign-in could not load. Reload this page or try another method.</p>
+                  )}
                   <div className="email-divider">or use email</div>
                 </>
               )}

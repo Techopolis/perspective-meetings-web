@@ -11,5 +11,6 @@ export function GET(request: Request) {
         process.env.PUBLIC_FIREBASE_APPLE_DOMAINS,
       )
     : [];
-  return Response.json({ firebase, providers }, { headers: { "Cache-Control": "no-store" } });
+  const appleServiceId = providers.includes("Apple") ? process.env.PUBLIC_APPLE_SERVICES_ID : undefined;
+  return Response.json({ firebase, providers, appleServiceId }, { headers: { "Cache-Control": "no-store" } });
 }

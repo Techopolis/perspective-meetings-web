@@ -13,8 +13,11 @@ export function signInProviders(host: string | null, google?: string, apple?: st
 
 export function providerProblem(provider: Provider, code?: string) {
   switch (code) {
+    case "popup_blocked_by_browser":
     case "auth/popup-blocked":
       return "Allow pop-up windows for this site, then try again.";
+    case "user_cancelled_authorize":
+    case "popup_closed_by_user":
     case "auth/cancelled-popup-request":
     case "auth/popup-closed-by-user":
       return "Sign-in canceled. You can try again or use your email.";

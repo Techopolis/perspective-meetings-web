@@ -52,13 +52,16 @@ Supply these runtime environment variables using your deployment provider’s se
 | --- | --- |
 | `PUBLIC_FIREBASE_API_KEY`, `PUBLIC_FIREBASE_AUTH_DOMAIN`, `PUBLIC_FIREBASE_PROJECT_ID`, `PUBLIC_FIREBASE_APP_ID` | Public Firebase web app configuration. These four values are returned to the browser by `GET /api/v1/auth/config`. |
 | `PUBLIC_FIREBASE_GOOGLE_DOMAINS`, `PUBLIC_FIREBASE_APPLE_DOMAINS` | Optional comma-separated hostnames for each provider. Empty lists keep the respective sign-in buttons hidden. |
+| `PUBLIC_APPLE_SERVICES_ID` | Public Apple Services ID for the Sign in with Apple JS popup. Leave unset if Firebase handles the entire Apple OAuth code flow. |
 | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | PostgreSQL application login. Limit trusted sources to your app. Each server process uses at most two connections. |
 | `PG_CA_BASE64` | Base64 of the database CA certificate in PEM format for TLS verification. |
 | `SYNC_ENCRYPTION_KEY` | Private, stable 32-byte random key encoded as 64 hex characters. Generate once, keep a separate secure backup and preserve it across deployments. |
 
 ### Google and Apple sign-in
 
-Enable the desired providers in Firebase Authentication and add each exact site hostname under **Settings → Authorized domains**. Set the corresponding domain lists above to the same hostnames, without schemes or paths. Keep the Firebase web app's existing auth domain and register its `https://<authDomain>/__/auth/handler` callback with each provider. Follow the Firebase instructions for [Google](https://firebase.google.com/docs/auth/web/google-signin) and [Apple](https://firebase.google.com/docs/auth/web/apple). Keep provider credentials in Firebase. The buttons use popup sign-in and the same tab-scoped session as email sign-in.
+Enable the desired providers in Firebase Authentication and add each exact site hostname under **Settings → Authorized domains**. Set the corresponding domain lists above to the same hostnames, without schemes or paths. Use the existing Firebase `https://<authDomain>/__/auth/handler` callback for [Google](https://firebase.google.com/docs/auth/web/google-signin) and any Firebase-managed OAuth code flow.
+
+For the Meetings deployment, configure the same Services ID in Firebase's Apple provider and `PUBLIC_APPLE_SERVICES_ID`. In Apple Developer, associate that service with the primary app, add each website hostname and register its exact HTTPS root URL, including the trailing slash. [Sign in with Apple JS](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple) opens a popup. Meetings checks the returned state and passes the ID token and one-time nonce to [Firebase Authentication](https://firebase.google.com/docs/auth/web/apple) for verification. Only Firebase ID tokens are accepted by the sync API. Register the Firebase sender with Apple's private email relay for Hide My Email. Never put Apple private keys in this project.
 
 The sign-in artwork comes from [Google Identity](https://developers.google.com/identity/branding-guidelines) and [Sign in with Apple](https://developer.apple.com/documentation/signinwithapple/displaying-sign-in-with-apple-buttons-on-the-web). The marks belong to their respective owners.
 
