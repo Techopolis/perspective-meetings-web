@@ -1,0 +1,27 @@
+name: Check the production container
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run tests, check types and build
+        run: docker build -t meetings-test .
+      - name: Check the running release
+        run: |
+          docker run -d --name meetings -e RELEASE_SHA="$GITHUB_SHA" -p 127.0.0.1:3000:3000 meetings-test
+          trap 'docker logs meetings; docker rm -f meetings' EXIT
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/api/health |
+            jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .revision == $sha'
+          curl -fsS http://127.0.0.1:3000/ | grep -F 'Perspective Meetings' > /dev/null
+          curl -fsS http://127.0.0.1:3000/meetings.svg > /dev/null

@@ -1,5 +1,7 @@
 # Perspective Meetings for the web
 
+[Open Perspective Meetings](https://perspective-meetings-web-x56ep.ondigitalocean.app)
+
 Save and organize meeting links, find them by name, provider or folder, and join when you are ready. Free and open source under the [MIT license](LICENSE).
 
 ## Using the library
@@ -33,5 +35,7 @@ Use HTTPS on a stable origin for browser storage, clipboard access and UUID gene
 ## Contributing
 
 Use fictional data in issues, screenshots, fixtures and tests. Please never post a real invitation, link, passcode or backup. Include keyboard and screen reader steps with accessibility reports. Run the checks above before opening a pull request.
+
+Pull requests to `main` run a container build and health check without production credentials. DigitalOcean App Platform watches the official repository's `main` branch through its GitHub integration. Each push or merge there starts a new deployment. The Docker build runs the same tests and type checks. To confirm a rollout, compare the [live revision](https://perspective-meetings-web-x56ep.ondigitalocean.app/api/health) with the full SHA on `main`. No deployment token is needed in GitHub Actions.
 
 The synthetic transfer fixture comes from [Perspective Meetings for Apple](https://github.com/Techopolis/perspective-meetings/blob/e6ec2ce9a23586501f9222ea8947a5606bf15bea/docs/meetings-v1.json) under MIT. The Windows implementation is maintained by Jeff Bishop and Community Access.

@@ -9,10 +9,13 @@ export function key(text: string) {
 }
 
 const providers = [
-  ["Zoom", "zoom.us", "zoom.com"], ["Google Meet", "meet.google.com"],
+  ["Zoom", "zoom.us", "zoom.com"],
+  ["Google Meet", "meet.google.com"],
   ["Microsoft Teams", "teams.microsoft.com", "teams.live.com", "teams.microsoft.us", "teams.cloud.microsoft"],
-  ["Webex", "webex.com"], ["FaceTime", "facetime.apple.com"],
-  ["GoTo Meeting", "gotomeeting.com", "meet.goto.com"], ["Jitsi Meet", "meet.jit.si"],
+  ["Webex", "webex.com"],
+  ["FaceTime", "facetime.apple.com"],
+  ["GoTo Meeting", "gotomeeting.com", "meet.goto.com"],
+  ["Jitsi Meet", "meet.jit.si"],
 ];
 
 export function provider(link: string) {
@@ -20,9 +23,12 @@ export function provider(link: string) {
     const url = new URL(link);
     if (["facetime:", "facetime-audio:"].includes(url.protocol)) return "FaceTime";
     const host = url.hostname.toLowerCase().replace(/\.$/, "");
-    return providers.find(([, ...domains]) =>
-      domains.some(d => host === d || host.endsWith("." + d)))?.[0] ?? "Meeting";
-  } catch { return "Meeting"; }
+    return (
+      providers.find(([, ...domains]) => domains.some((d) => host === d || host.endsWith("." + d)))?.[0] ?? "Meeting"
+    );
+  } catch {
+    return "Meeting";
+  }
 }
 
 export function validLink(link: string) {
@@ -32,7 +38,9 @@ export function validLink(link: string) {
     if (url.username || url.password) return false;
     if (["facetime:", "facetime-audio:"].includes(url.protocol)) return Boolean(url.host || url.pathname);
     return /^(https?|zoommtg|zoomus|msteams|webex|wbx):\/\/[^/]/i.test(link) && Boolean(url.hostname);
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -61,14 +69,23 @@ function unique(value: unknown, seen: Set<string>) {
 
 export function readLibrary(text: string, local = false): Library {
   let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { throw Error("This is not a valid JSON file."); }
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw Error("This is not a valid JSON file.");
+  }
   const doc = record(parsed);
   if (doc.version !== 1) throw Error("Choose a version 1 Meetings export.");
-  const folderIds = new Set<string>(), meetingIds = new Set<string>();
+  const folderIds = new Set<string>(),
+    meetingIds = new Set<string>();
   const children = new Map<string | null, Folder[]>();
   const rows = array(doc.folders);
   for (const r of rows) {
-    const folder = { id: unique(r.id, folderIds), name: name(r.name), parentID: r.parentID == null ? null : id(r.parentID) };
+    const folder = {
+      id: unique(r.id, folderIds),
+      name: name(r.name),
+      parentID: r.parentID == null ? null : id(r.parentID),
+    };
     if (!children.has(folder.parentID)) children.set(folder.parentID, []);
     children.get(folder.parentID)!.push(folder);
   }
@@ -97,8 +114,8 @@ const siblingKey = (f: Folder) => (f.parentID ?? "") + "/" + key(f.name);
 
 export function merge(current: Library, incoming: Library) {
   const folders = current.folders.slice();
-  const resolved = new Map(folders.map(f => [f.id, f.id]));
-  const siblings = new Map(folders.map(f => [siblingKey(f), f.id]));
+  const resolved = new Map(folders.map((f) => [f.id, f.id]));
+  const siblings = new Map(folders.map((f) => [siblingKey(f), f.id]));
   for (const source of incoming.folders) {
     if (resolved.has(source.id)) continue;
     const folder = { ...source, parentID: source.parentID ? resolved.get(source.parentID)! : null };
@@ -109,14 +126,15 @@ export function merge(current: Library, incoming: Library) {
       siblings.set(siblingKey(folder), folder.id);
     }
   }
-  const seen = new Set([...current.meetings, ...current.trash].map(m => m.id));
-  const additions = incoming.meetings.filter(m => !seen.has(m.id)).map(m =>
-    ({ ...m, folderID: m.folderID ? resolved.get(m.folderID)! : null }));
+  const seen = new Set([...current.meetings, ...current.trash].map((m) => m.id));
+  const additions = incoming.meetings
+    .filter((m) => !seen.has(m.id))
+    .map((m) => ({ ...m, folderID: m.folderID ? resolved.get(m.folderID)! : null }));
   return { folders, meetings: [...current.meetings, ...additions], trash: current.trash };
 }
 
 export function ancestors(folders: Folder[], start: string | null) {
-  const byId = new Map(folders.map(f => [f.id, f]));
+  const byId = new Map(folders.map((f) => [f.id, f]));
   const path: Folder[] = [];
   const visited = new Set<string>();
   while (start) {
@@ -135,31 +153,36 @@ function checkNames(folders: Folder[]) {
 }
 
 export function saveFolder(library: Library, folder: Folder) {
-  if (ancestors(library.folders, folder.parentID).some(f => f.id === folder.id))
+  if (ancestors(library.folders, folder.parentID).some((f) => f.id === folder.id))
     throw Error("A folder cannot be moved into itself or its subfolders.");
-  const folders = library.folders.filter(f => f.id !== folder.id).concat({ ...folder, name: name(folder.name) });
+  const folders = library.folders.filter((f) => f.id !== folder.id).concat({ ...folder, name: name(folder.name) });
   checkNames(folders);
   return { ...library, folders };
 }
 
 export function deleteFolder(library: Library, folder: Folder) {
   const { id, parentID } = folder;
-  const folders = library.folders.filter(f => f.id !== id).map(f => f.parentID === id ? { ...f, parentID } : f);
+  const folders = library.folders.filter((f) => f.id !== id).map((f) => (f.parentID === id ? { ...f, parentID } : f));
   checkNames(folders);
-  const meetings = library.meetings.map(m => m.folderID === id ? { ...m, folderID: parentID } : m);
+  const meetings = library.meetings.map((m) => (m.folderID === id ? { ...m, folderID: parentID } : m));
   return { ...library, folders, meetings };
 }
 
 export function saveMeeting(library: Library, meeting: Meeting) {
   if (!validLink(meeting.link)) throw Error("Enter a full meeting link, including the protocol.");
   ancestors(library.folders, meeting.folderID);
-  const meetings = library.meetings.filter(m => m.id !== meeting.id).concat({ ...meeting, name: name(meeting.name) });
+  const meetings = library.meetings
+    .filter((m) => m.id !== meeting.id)
+    .concat({ ...meeting, name: name(meeting.name) });
   return { ...library, meetings };
 }
 
 export function moveToTrash(library: Library, meeting: Meeting, restore = false) {
   const from = restore ? "trash" : "meetings";
   const to = restore ? "meetings" : "trash";
-  return { ...library, [from]: library[from].filter(m => m.id !== meeting.id),
-    [to]: [...library[to], { ...meeting, folderID: null }] };
+  return {
+    ...library,
+    [from]: library[from].filter((m) => m.id !== meeting.id),
+    [to]: [...library[to], { ...meeting, folderID: null }],
+  };
 }

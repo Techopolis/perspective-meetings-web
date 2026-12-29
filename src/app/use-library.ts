@@ -28,12 +28,15 @@ export function useLibrary() {
   }, []);
 
   async function save(next: Library) {
-    const raw = JSON.stringify({version: 1, ...next});
+    const raw = JSON.stringify({ version: 1, ...next });
     function commit() {
       if (!ready || problem || baseline.current !== localStorage.getItem(storageKey))
         throw Error("Another tab changed your meetings. Reload before making changes.");
-      try { localStorage.setItem(storageKey, raw); }
-      catch { throw Error("Could not save. Check available browser storage and permissions."); }
+      try {
+        localStorage.setItem(storageKey, raw);
+      } catch {
+        throw Error("Could not save. Check available browser storage and permissions.");
+      }
       baseline.current = raw;
       setLibrary(next);
     }
