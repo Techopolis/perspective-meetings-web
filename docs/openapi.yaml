@@ -1,0 +1,161 @@
+openapi: 3.1.0
+info:
+  title: Perspective Meetings Sync
+  version: 1.0.0
+servers:
+  - url: https://perspective-meetings-web-x56ep.ondigitalocean.app/api/v1
+security:
+  - firebase: []
+paths:
+  /me:
+    get:
+      operationId: getAccount
+      summary: Return the current My Techopolis identity
+      responses:
+        '200':
+          description: Signed-in Firebase identity
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [uid, emailVerified]
+                properties:
+                  uid: {type: string}
+                  emailVerified: {type: boolean}
+        default: {$ref: '#/components/responses/Error'}
+  /sync/snapshot:
+    get:
+      operationId: getSnapshot
+      summary: Download the current library
+      responses:
+        '200': {$ref: '#/components/responses/Snapshot'}
+        default: {$ref: '#/components/responses/Error'}
+  /sync/changes:
+    get:
+      operationId: getChanges
+      summary: Download a replacement library if the revision changed
+      parameters:
+        - name: after
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/Revision'}
+      responses:
+        '200': {$ref: '#/components/responses/Snapshot'}
+        '204': {description: Already current}
+        default: {$ref: '#/components/responses/Error'}
+  /sync/operations:
+    post:
+      operationId: commitOperation
+      summary: Commit one group of meeting and folder edits
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Operation'}
+      responses:
+        '200':
+          description: Committed revision for this operation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, replayed]
+                properties:
+                  revision: {$ref: '#/components/schemas/Revision'}
+                  replayed: {type: boolean}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    firebase:
+      type: http
+      scheme: bearer
+      bearerFormat: Firebase ID token
+  responses:
+    Error:
+      description: >-
+        400 invalid request, 401 token required or invalid, 403 email verification required,
+        409 revision conflict, invalid cursor or reused ID, 413 size limit, 415 JSON required,
+        422 invalid resulting library, 503 service unavailable.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+              revision: {$ref: '#/components/schemas/Revision'}
+          example: {error: revision_conflict, revision: '2'}
+    Snapshot:
+      description: Full library as of this revision
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Snapshot'}
+  schemas:
+    Revision:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,18})$'
+      description: Decimal non-negative signed 64-bit integer
+    Folder:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 512}
+        parentID: {type: [string, 'null'], format: uuid}
+    Meeting:
+      type: object
+      additionalProperties: false
+      required: [id, name, link]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 512}
+        link: {type: string, maxLength: 16384}
+        folderID: {type: [string, 'null'], format: uuid}
+    Folders:
+      type: array
+      maxItems: 1000
+      items: {$ref: '#/components/schemas/Folder'}
+    Meetings:
+      type: array
+      maxItems: 5000
+      items: {$ref: '#/components/schemas/Meeting'}
+    Trash:
+      type: array
+      maxItems: 5000
+      items:
+        allOf:
+          - {$ref: '#/components/schemas/Meeting'}
+          - type: object
+            properties:
+              folderID: {type: 'null'}
+    Snapshot:
+      type: object
+      required: [revision, folders, meetings, trash]
+      properties:
+        revision: {$ref: '#/components/schemas/Revision'}
+        folders: {$ref: '#/components/schemas/Folders'}
+        meetings: {$ref: '#/components/schemas/Meetings'}
+        trash: {$ref: '#/components/schemas/Trash'}
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [deviceID, operationID, baseRevision, changes]
+      properties:
+        deviceID: {type: string, format: uuid}
+        operationID: {type: string, format: uuid}
+        baseRevision: {$ref: '#/components/schemas/Revision'}
+        changes:
+          type: object
+          additionalProperties: false
+          description: At least one record or deletion is required. Each ID may occur only once per record type.
+          properties:
+            folders: {$ref: '#/components/schemas/Folders'}
+            meetings: {$ref: '#/components/schemas/Meetings'}
+            trash: {$ref: '#/components/schemas/Trash'}
+            deletedFolderIDs:
+              type: array
+              maxItems: 1000
+              uniqueItems: true
+              items: {type: string, format: uuid}

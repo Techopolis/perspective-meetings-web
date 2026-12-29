@@ -8,13 +8,19 @@ Save and organize meeting links, find them by name, provider or folder, and join
 
 Choose **Add meeting** to save a full link. Open a meeting for details, edit it to move it, or choose **Join** to open it. If your browser cannot launch the meeting app, use **Copy link** in details.
 
-**This release stores meetings in the current browser profile.** Use a trusted profile. Anyone with access to it can read the links. Clearing site data, private browsing or changing domains can leave you without your library. Export a copy before switching browsers. There is no account or automatic synchronization in this release.
+**This browser only** keeps links in your current profile. Anyone with access to that profile can read them. Clearing site data, private browsing or changing domains can leave you without your library. Export a copy before switching browsers.
+
+**Sign in** with your My Techopolis email and password to open your separate cloud library. Verify your email first. To copy active meetings and folders from this browser, choose **My Techopolis → Import from this browser** and review the counts. The browser copy stays intact. Online changes save to the server. Choose **Sync now** to fetch newer changes in another tab or on another device. If someone else edited the library first, keep a copy of your draft before refreshing. Sign out on shared devices.
+
+Cloud storage includes complete links and passcodes, encrypted on the server. The service can decrypt them to process your requests. Trash is retained until restored. There is no permanent delete or automated account cleanup in this initial API. Downloaded exports are unencrypted.
+
+The [sync API](docs/sync.md) is ready for native integration. Automatic syncing in the current iOS and Windows apps still needs client updates.
 
 To transfer your library from the [Apple app](https://github.com/Techopolis/perspective-meetings) or [Windows app](https://github.com/Community-Access/perspective-meetings-windows), export a version 1 JSON file and select **Import**. Review the counts before confirming. Imports preserve existing meetings, including those in Trash. Export includes active meetings and folders. Files contain unencrypted meeting links and can include passcodes. Keep them private.
 
 ## Development
 
-Use Node.js 24 and npm. No API keys or database are needed.
+Use Node.js 24 and npm. The browser-only mode runs without a database or Firebase project.
 
 ```sh
 npm ci
@@ -31,6 +37,27 @@ docker run --rm -p 3000:3000 perspective-meetings
 ```
 
 Use HTTPS on a stable origin for browser storage, clipboard access and UUID generation. The container listens on port 3000. `GET /api/health` returns a status and an optional public commit SHA supplied by the RELEASE_SHA environment variable.
+
+### Optional cloud library
+
+Use your own Firebase project with email/password enabled, a dedicated PostgreSQL database and an application login with no administrative privileges. Apply [the migration](db/001_sync.sql) once as database owner before deploying the web image. It limits access to this database and creates the Meetings schema. Never point it at another app’s database.
+
+```sh
+psql -X -d perspective_meetings -v app_role=perspective_meetings -f db/001_sync.sql
+```
+
+Supply these runtime environment variables using your deployment provider’s secret settings. Keep credentials, service accounts, private keys and local environment files out of Git.
+
+| Setting | Purpose |
+| --- | --- |
+| `PUBLIC_FIREBASE_API_KEY`, `PUBLIC_FIREBASE_AUTH_DOMAIN`, `PUBLIC_FIREBASE_PROJECT_ID`, `PUBLIC_FIREBASE_APP_ID` | Public Firebase web app configuration. These four values are returned to the browser by `GET /api/v1/auth/config`. |
+| `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` | PostgreSQL application login. Limit trusted sources to your app. Each server process uses at most two connections. |
+| `PG_CA_BASE64` | Base64 of the database CA certificate in PEM format for TLS verification. |
+| `SYNC_ENCRYPTION_KEY` | Private, stable 32-byte random key encoded as 64 hex characters. Generate once, keep a separate secure backup and preserve it across deployments. |
+
+`GET /api/v1/ready` checks runtime configuration and the database schema. For integration tests apply the same migration to a disposable test database and set `MEETINGS_TEST_DATABASE_URL` to its restricted login before running `npm test`. The tests write synthetic rows and never require production data. CI uses a disposable PostgreSQL 17 instance.
+
+For rollback, deploy the previous web image and leave the additive schema intact. To recover data, restore the database backup into a separate database with the matching encryption key and verify a known library before switching over. Replacing the key without migrating existing data makes it unreadable.
 
 ## Contributing
 

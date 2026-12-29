@@ -147,7 +147,7 @@ export function ancestors(folders: Folder[], start: string | null) {
   return path.reverse();
 }
 
-function checkNames(folders: Folder[]) {
+export function checkNames(folders: Folder[]) {
   if (new Set(folders.map(siblingKey)).size !== folders.length)
     throw Error("Two folders would have the same name here. Rename one first.");
 }

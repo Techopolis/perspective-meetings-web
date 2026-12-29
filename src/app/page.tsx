@@ -9,7 +9,6 @@ import {
   Download,
   Folder as FolderIcon,
   FolderPlus,
-  Laptop,
   Menu,
   Pencil,
   Plus,
@@ -37,7 +36,8 @@ import {
   type Meeting,
 } from "../lib/library";
 import { Modal } from "./modal";
-import { useLibrary } from "./use-library";
+import { useAccount, AccountControls, type Account } from "./account";
+import { browserLibrary, useLibrary } from "./use-library";
 
 type Panel =
   | { kind: "Add meeting" | "Edit meeting" | "Meeting details" | "Move to Trash"; meeting?: Meeting }
@@ -54,7 +54,13 @@ function join(link: string) {
 }
 
 export default function Home() {
-  const { library, ready, problem, save } = useLibrary();
+  const account = useAccount();
+  return <LibraryScreen key={account.user ? "cloud-" + account.user.uid : "browser"} account={account} />;
+}
+
+function LibraryScreen({ account }: { account: Account }) {
+  const { user } = account;
+  const { library, ready, problem, save, refresh } = useLibrary(user, account.loading);
   const [location, setLocation] = useState("all");
   const [query, setQuery] = useState("");
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -126,6 +132,39 @@ export default function Home() {
       setBusy(false);
     }
   }
+  async function sync() {
+    setBusy(true);
+    setError("");
+    setStatus("");
+    try {
+      await refresh();
+      setStatus("Cloud library up to date.");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function preview(incoming: Library) {
+    const next = merge(library, incoming);
+    show({
+      kind: "Import meetings",
+      next,
+      skipped: incoming.meetings.length - next.meetings.length + library.meetings.length,
+    });
+  }
+  function copyLocal() {
+    try {
+      const incoming = browserLibrary();
+      if (!incoming.meetings.length && !incoming.folders.length) {
+        setStatus("This browser has no meetings or folders to import.");
+        return;
+      }
+      preview(incoming);
+    } catch {
+      setError("Could not open this browser’s library. Check site data permissions.");
+    }
+  }
   async function load(file: File) {
     setBusy(true);
     setError("");
@@ -133,13 +172,7 @@ export default function Home() {
     try {
       if (file.size > byteLimit) throw Error("Choose a JSON file of 10 MB or less.");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      const incoming = readLibrary(text);
-      const next = merge(library, incoming);
-      show({
-        kind: "Import meetings",
-        next,
-        skipped: incoming.meetings.length - next.meetings.length + library.meetings.length,
-      });
+      preview(readLibrary(text));
     } catch (e) {
       setError("Import failed. " + message(e));
     } finally {
@@ -161,7 +194,11 @@ export default function Home() {
         }
         case "Delete folder":
           if (editingFolder)
-            void change(deleteFolder(library, editingFolder), "Folder deleted.", editingFolder.parentID ?? "all");
+            void change(
+              deleteFolder(library, editingFolder),
+              "Folder deleted.",
+              editingFolder.parentID ?? "all",
+            );
           break;
         case "Add meeting":
         case "Edit meeting": {
@@ -234,15 +271,17 @@ export default function Home() {
             <Download />
             Export
           </button>
-          <button onClick={() => show({ kind: "Help" })}>
+          <button disabled={busy || account.loading} onClick={() => show({ kind: "Help" })}>
             <CircleHelp />
             Help
           </button>
         </div>
-        <span className="device">
-          <Laptop />
-          This browser only
-        </span>
+        <AccountControls
+          account={account}
+          busy={busy}
+          refresh={sync}
+          copyLocal={disabled ? undefined : copyLocal}
+        />
       </header>
       <div className="workspace">
         <button
@@ -274,7 +313,11 @@ export default function Home() {
             )}
           </div>
           {folders.map((f) => (
-            <button key={f.id} aria-current={f.id === location ? "page" : undefined} onClick={() => navigate(f.id)}>
+            <button
+              key={f.id}
+              aria-current={f.id === location ? "page" : undefined}
+              onClick={() => navigate(f.id)}
+            >
               <FolderIcon />
               <span>{path(f.id)}</span>
             </button>
@@ -355,7 +398,8 @@ export default function Home() {
             </p>
           )}
           <p role="status">
-            {!panel && (status || (query && meetings.length + (meetings.length === 1 ? " result" : " results")))}
+            {!panel &&
+              (status || (query && meetings.length + (meetings.length === 1 ? " result" : " results")))}
           </p>
           {!panel && error && <p role="alert">{error}</p>}
           {!ready && !problem && <p role="status">Opening your library...</p>}
@@ -389,7 +433,11 @@ export default function Home() {
           <ul>
             {meetings.map((m) => (
               <li key={m.id}>
-                <button className="row" onClick={() => show({ kind: "Meeting details", meeting: m })}>
+                <button
+                  className="row"
+                  disabled={busy}
+                  onClick={() => show({ kind: "Meeting details", meeting: m })}
+                >
                   <span className="symbol" data-app={provider(m.link)}>
                     <Video />
                   </span>
@@ -428,29 +476,39 @@ export default function Home() {
         </main>
       </div>
       <footer>
-        Meetings stay in this browser. Export a copy before clearing site data.
+        {user
+          ? "My Techopolis cloud library. Sign out on shared devices."
+          : "Meetings stay in this browser. Export a copy before clearing site data."}
         <a href="https://github.com/Techopolis/perspective-meetings-web" rel="noreferrer" target="_blank">
           View on GitHub
         </a>
       </footer>
       {panel && (
-        <Modal key={panel.kind} title={panel.kind} close={() => show(null)}>
+        <Modal
+          key={panel.kind}
+          title={panel.kind}
+          close={() => {
+            if (!busy) show(null);
+          }}
+        >
           {panel.kind === "Help" ? (
             <>
               <h3>Save and join</h3>
               <p>
-                Choose Add meeting and paste a full meeting link. Select a name for details. Only Join opens the
-                meeting. Use Copy link if the app does not open.
+                Choose Add meeting and paste a full meeting link. Select a name for details. Only Join opens
+                the meeting. Use Copy link if the app does not open.
               </p>
               <h3>Bring your meetings</h3>
               <p>
-                Export your meetings to JSON in the Apple or Windows app, then choose Import here. Review the counts
-                before adding anything. Existing meetings keep their names and locations.
+                Export your meetings to JSON in the Apple or Windows app, then choose Import here. Review the
+                counts before adding anything. Existing meetings keep their names and locations.
               </p>
               <h3>Privacy and storage</h3>
               <p>
-                This free version saves links in this browser profile. Anyone using the profile can read them. There
-                is no automatic sync yet. Clearing site data removes this library. Keep exports private.
+                {user
+                  ? "Changes save online, including full meeting links and passcodes. Choose Sync now to get the latest library. To bring in local meetings, choose My Techopolis and then Import from this browser. This leaves your browser copy intact."
+                  : "Anyone using this browser profile can read local meetings. Clearing site data removes them. Signing in opens a separate cloud library."}{" "}
+                Keep exports private.
               </p>
               <button className="primary" onClick={() => show(null)}>
                 Done
@@ -484,7 +542,9 @@ export default function Home() {
                   <button
                     className="primary"
                     disabled={disabled}
-                    onClick={() => change(moveToTrash(library, selected, true), "Restored to the top level.", "all")}
+                    onClick={() =>
+                      change(moveToTrash(library, selected, true), "Restored to the top level.", "all")
+                    }
                   >
                     Restore
                   </button>
@@ -497,7 +557,10 @@ export default function Home() {
                     >
                       Move to Trash
                     </button>
-                    <button disabled={disabled} onClick={() => show({ kind: "Edit meeting", meeting: selected })}>
+                    <button
+                      disabled={disabled}
+                      onClick={() => show({ kind: "Edit meeting", meeting: selected })}
+                    >
                       Edit
                     </button>
                     <button className="primary" disabled={!!problem} onClick={() => join(selected.link)}>
@@ -559,21 +622,26 @@ export default function Home() {
               {panel.kind === "Import meetings" && (
                 <p>
                   Add {panel.next.meetings.length - library.meetings.length} meetings and{" "}
-                  {panel.next.folders.length - library.folders.length} folders to this browser? Skipping{" "}
-                  {panel.skipped} existing meetings, including matches in Trash.
+                  {panel.next.folders.length - library.folders.length} folders to{" "}
+                  {user ? "your My Techopolis library" : "this browser"}? Skipping {panel.skipped} existing
+                  meetings, including matches in Trash.
                 </p>
               )}
               {panel.kind === "Export meetings" && (
                 <p>
-                  This unencrypted JSON file includes active meetings and folders, including full links and any
-                  passcodes. Trash is excluded. Keep the file private.
+                  This unencrypted JSON file includes active meetings and folders, including full links and
+                  any passcodes. Trash is excluded. Keep the file private.
                 </p>
               )}
               <div className="actions">
-                <button type="button" onClick={() => show(null)}>
+                <button type="button" disabled={busy} onClick={() => show(null)}>
                   Cancel
                 </button>
-                <button className={destructive ? "danger outline" : "primary"} disabled={disabled} type="submit">
+                <button
+                  className={destructive ? "danger outline" : "primary"}
+                  disabled={disabled}
+                  type="submit"
+                >
                   {meetingEditor || folderEditor ? (
                     <>
                       <Check />

@@ -17,6 +17,21 @@ jobs:
           persist-credentials: false
       - name: Run tests, check types and build
         run: docker build -t meetings-test .
+      - name: Test sync as an unprivileged PostgreSQL user
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --target build -t meetings-check .
+          docker network create --internal sync-test
+          docker run -d --name postgres --network sync-test -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=sync postgres:17-alpine
+          trap 'docker rm -f postgres; docker network rm sync-test' EXIT
+          for attempt in {1..30}; do
+            if docker exec postgres pg_isready -h 127.0.0.1 -U postgres -d sync; then break; fi
+            sleep 1
+          done
+          docker exec postgres createuser -U postgres sync_app
+          docker exec -i postgres psql -X -U postgres -d sync -v app_role=sync_app < db/001_sync.sql
+          docker run --rm --network sync-test -e MEETINGS_TEST_DATABASE_URL=postgresql://sync_app@postgres/sync meetings-check npm test
       - name: Check the running release
         shell: bash
         run: |
@@ -28,3 +43,5 @@ jobs:
           jq -e --arg sha "$GITHUB_SHA" '.status == "ok" and .revision == $sha' "$RUNNER_TEMP/health.json"
           curl -fsS http://127.0.0.1:3000/ | grep -F 'Perspective Meetings' > /dev/null
           curl -fsS http://127.0.0.1:3000/meetings.svg > /dev/null
+          curl -fsS http://127.0.0.1:3000/api/v1/auth/config | jq -e '.firebase == null'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/v1/sync/snapshot)" = 401

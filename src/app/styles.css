@@ -464,3 +464,13 @@ dialog .link {
     outline-color: Highlight;
   }
 }
+.device dialog {
+  font-size: 1rem;
+  color: #fafafa;
+}
+.device dialog [role="alert"] {
+  color: #ffaaaa;
+}
+.device dialog [role="status"] {
+  color: #9be6cb;
+}
