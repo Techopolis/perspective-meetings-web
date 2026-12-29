@@ -3,7 +3,7 @@ info:
   title: Perspective Meetings Sync
   version: 1.0.0
 servers:
-  - url: https://perspective-meetings-web-x56ep.ondigitalocean.app/api/v1
+  - url: https://perspectivemeetings.com/api/v1
 security:
   - firebase: []
 paths:

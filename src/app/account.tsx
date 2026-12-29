@@ -2,23 +2,29 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { getApps, initializeApp } from "firebase/app";
 import {
+  browserPopupRedirectResolver,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   initializeAuth,
+  OAuthProvider,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
   type Auth,
   type User,
 } from "firebase/auth";
 import { Cloud, Laptop, LogIn, RefreshCw } from "lucide-react";
+import { providerProblem, type Provider } from "../lib/providers";
 import { Modal } from "./modal";
 
 export function useAccount() {
   const [auth, setAuth] = useState<Auth | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [providers, setProviders] = useState<Provider[]>([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -31,11 +37,12 @@ export function useAccount() {
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) throw Error();
-      const { firebase } = await response.json();
+      const { firebase, providers = [] } = await response.json();
       if (!active) return;
       if (!firebase) return setLoading(false);
       const app = getApps()[0] ?? initializeApp(firebase);
       const instance = initializeAuth(app, { persistence: browserSessionPersistence });
+      setProviders(providers);
       setAuth(instance);
       unsubscribe = onAuthStateChanged(instance, (current) => {
         if (!active) return;
@@ -54,11 +61,11 @@ export function useAccount() {
       unsubscribe?.();
     };
   }, []);
-  return { user, auth, loading, unavailable };
+  return { user, auth, providers, loading, unavailable };
 }
 export type Account = ReturnType<typeof useAccount>;
 
-function authProblem(e: unknown) {
+function authProblem(e: unknown, provider?: Provider) {
   const code = (e as { code?: string })?.code;
   if (code === "auth/network-request-failed") return "Check your connection and try again.";
   if (code === "auth/too-many-requests") return "Too many attempts. Please wait a few minutes.";
@@ -68,6 +75,7 @@ function authProblem(e: unknown) {
   if (code === "auth/invalid-email") return "Enter a valid email address.";
   if (code === "auth/multi-factor-auth-required")
     return "This account needs a second sign-in step that Meetings does not yet support.";
+  if (provider) return providerProblem(provider, code);
   return "Could not complete the request. Check your My Techopolis email and password or try again later.";
 }
 
@@ -82,34 +90,52 @@ export function AccountControls({
   refresh: () => void;
   copyLocal?: () => void;
 }) {
-  const { auth, user, loading, unavailable } = account;
+  const { auth, user, providers, loading, unavailable } = account;
   const [open, setOpen] = useState(!!user && !user.emailVerified);
   const emailField = useRef<HTMLInputElement>(null);
+  const firstProvider = useRef<HTMLButtonElement>(null);
   const [mode, setMode] = useState<"Sign in" | "Create account" | "Reset password">("Sign in");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
   useEffect(() => {
-    if (open) emailField.current?.focus();
+    if (open) (firstProvider.current ?? emailField.current)?.focus();
   }, [mode, open]);
   function choose(next: typeof mode) {
     setMode(next);
     setError("");
     setStatus("");
   }
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void>, provider?: Provider) {
     if (sending) return;
     setSending(true);
     setError("");
-    setStatus("");
+    setStatus(provider ? "Complete sign-in in the " + provider + " window." : "");
     try {
       await action();
     } catch (e) {
-      setError(authProblem(e));
+      setStatus("");
+      setError(authProblem(e, provider));
     } finally {
       setSending(false);
     }
+  }
+  function signInWithProvider(name: Provider, button: HTMLButtonElement) {
+    if (!auth || sending) return;
+    const provider = name === "Google" ? new GoogleAuthProvider() : new OAuthProvider("apple.com");
+    if (name === "Google") provider.setCustomParameters({ prompt: "select_account" });
+    else provider.addScope("email");
+    // Keep popup creation in the original click event, including in Safari.
+    void perform(async () => {
+      await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+      setOpen(false);
+    }, name).then(() => {
+      // Browsers may drop focus while the popup owns the sign-in interaction.
+      requestAnimationFrame(() => {
+        if (button.isConnected && document.activeElement === document.body) button.focus();
+      });
+    });
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -266,9 +292,32 @@ export function AccountControls({
                 {mode === "Reset password"
                   ? "Enter your account email to request a password reset link."
                   : mode === "Create account"
-                    ? "This free account also works with Perspective Connect. You’ll need to verify your email before syncing."
-                    : "Use your Perspective Connect account. Signing in opens a separate cloud library. Local meetings stay in this browser unless you import them."}
+                    ? "Create a free My Techopolis account. Verify your email to start syncing meetings."
+                    : "Use your My Techopolis account to open your cloud library. Meetings saved in this browser stay here unless you import them."}
               </p>
+              {mode !== "Reset password" && providers.length > 0 && (
+                <>
+                  <div className="sign-in-providers">
+                    {providers.map((name, index) => (
+                      <button
+                        key={name}
+                        type="button"
+                        ref={index === 0 ? firstProvider : undefined}
+                        disabled={sending}
+                        onClick={(event) => signInWithProvider(name, event.currentTarget)}
+                      >
+                        <img
+                          src={"/sign-in-" + name.toLowerCase() + ".png"}
+                          alt={"Sign in with " + name}
+                          width="198"
+                          height="44"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="email-divider">or use email</div>
+                </>
+              )}
               <label>
                 Email address
                 <input ref={emailField} name="email" type="email" autoComplete="username" required />

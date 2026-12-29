@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { deleteFolder, empty, moveToTrash, readLibrary } from "../src/lib/library.ts";
 import { difference } from "../src/lib/sync.ts";
 import { identify } from "../src/server/auth.ts";
+import { providerProblem, signInProviders } from "../src/lib/providers.ts";
 import { createHandler } from "../src/server/api.ts";
 import { applyOperation, parseOperation, SyncError } from "../src/server/operations.ts";
 
@@ -38,7 +39,13 @@ test("accept project ID tokens and enforce the signed identity, issuer, provider
       .sign(privateKey);
     return identify(request(token), project, async () => publicKey);
   }
-  assert.deepEqual(await read({}), { uid: "abc", emailVerified: true });
+  for (const sign_in_provider of ["password", "google.com", "apple.com"]) {
+    assert.deepEqual(await read({ firebase: { sign_in_provider } }), { uid: "abc", emailVerified: true });
+    assert.deepEqual(await read({ firebase: { sign_in_provider }, email_verified: false }), {
+      uid: "abc",
+      emailVerified: false,
+    });
+  }
   for (const changes of [
     { sub: "" },
     { exp: now - 2 },
@@ -47,9 +54,29 @@ test("accept project ID tokens and enforce the signed identity, issuer, provider
     { iat: now + 600 },
     { auth_time: now + 600 },
     { firebase: { sign_in_provider: "anonymous" } },
+    { firebase: { sign_in_provider: "other.com" } },
     { firebase: { tenant: "different", sign_in_provider: "password" } },
   ])
     await assert.rejects(read(changes), /invalid_token/);
+});
+
+test("show only configured sign-in methods on exact domains", () => {
+  const google = "example.org, www.example.org";
+  const apple = "example.org";
+  assert.deepEqual(signInProviders("EXAMPLE.ORG:443", google, apple), ["Google", "Apple"]);
+  assert.deepEqual(signInProviders("www.example.org", google, apple), ["Google"]);
+  assert.deepEqual(signInProviders("example.org", undefined, apple), ["Apple"]);
+  for (const host of [null, "example.org.attacker.test", "another-example.org", "sub.example.org"])
+    assert.deepEqual(signInProviders(host, google, apple), []);
+  assert.deepEqual(signInProviders("example.org"), []);
+});
+
+test("sign-in failures give actionable messages without sharing provider details", () => {
+  assert.match(providerProblem("Google", "auth/popup-blocked"), /pop-up/);
+  assert.match(providerProblem("Apple", "auth/popup-closed-by-user"), /canceled/);
+  assert.match(providerProblem("Google", "auth/account-exists-with-different-credential"), /originally/);
+  assert.match(providerProblem("Apple", "auth/unauthorized-domain"), /Apple sign-in is unavailable/);
+  assert.doesNotMatch(providerProblem("Apple", "internal details"), /internal details/);
 });
 
 test("every sync route requires a verified account before library access", async () => {
