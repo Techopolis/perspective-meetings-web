@@ -31,10 +31,15 @@ export const revision = z
   .string()
   .regex(/^(0|[1-9][0-9]{0,18})$/)
   .refine((v) => v.length <= 19 && /^[0-9]+$/.test(v) && BigInt(v) <= 9223372036854775807n);
+export const importInfo = z.strictObject({
+  source: z.enum(["file", "browser"]),
+  skipped: z.int().min(0).max(5000),
+});
 const operation = z.strictObject({
   deviceID: id,
   operationID: id,
   baseRevision: revision,
+  importInfo: importInfo.optional(),
   changes: z.strictObject({
     folders: z.array(folder).max(1000).default([]),
     meetings: z.array(meeting).max(5000).default([]),
@@ -60,10 +65,19 @@ export function parseOperation(body: unknown): Operation {
   return result.data;
 }
 
-export function applyOperation(current: Library, { changes }: Operation): Library {
+export function applyOperation(current: Library, { changes, importInfo }: Operation): Library {
   const folders = new Map(current.folders.map((f) => [f.id, f]));
   const meetings = new Map(current.meetings.map((m) => [m.id, m]));
   const trash = new Map(current.trash.map((m) => [m.id, m]));
+  // Only additive operations can generate a completed import receipt.
+  if (
+    importInfo &&
+    (changes.deletedFolderIDs.length ||
+      changes.trash.length ||
+      changes.folders.some((f) => folders.has(f.id)) ||
+      changes.meetings.some((m) => meetings.has(m.id) || trash.has(m.id)))
+  )
+    throw new SyncError(422, "invalid_import");
   for (const id of changes.deletedFolderIDs) {
     if (!folders.delete(id)) throw new SyncError(422, "missing_folder");
   }

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { empty, readLibrary, type Library } from "../lib/library";
-import { difference, type Operation, type Snapshot } from "../lib/sync";
+import { difference, type ImportInfo, type Operation, type Snapshot } from "../lib/sync";
 
 const storageKey = "perspective-meetings.v1";
 export function browserLibrary() {
@@ -10,19 +10,43 @@ export function browserLibrary() {
   return raw === null ? empty : readLibrary(raw, true);
 }
 
-async function cloud(user: User, path: string, body?: string) {
+export async function accountRequest(user: User, path: string, method = "GET", body?: string) {
   const headers = {
     Authorization: "Bearer " + (await user.getIdToken()),
     "Content-Type": "application/json",
   };
-  const response = await fetch("/api/v1/sync/" + path, {
-    method: body ? "POST" : "GET",
+  return fetch("/api/v1/" + path, {
+    method,
     headers,
     body,
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
+}
+
+// Browser-only actions have no cloud write to attach a receipt to. History
+// failures must not undo a download or encourage the user to repeat it.
+export async function reportTransfer(
+  user: User,
+  counts: ImportInfo | { source: "export"; meetings: number; folders: number },
+) {
+  try {
+    const response = await accountRequest(
+      user,
+      "me/transfers",
+      "POST",
+      JSON.stringify({ meetings: 0, folders: 0, ...counts }),
+    );
+    if (response.ok) return "";
+  } catch {
+    // The action still completed locally.
+  }
+  return " Could not confirm the history entry.";
+}
+
+async function cloud(user: User, path: string, body?: string) {
+  const response = await accountRequest(user, "sync/" + path, body ? "POST" : "GET", body);
   if (response.status === 401 || response.status === 403)
     throw Error("Sign out and verify your My Techopolis account before syncing.");
   if (response.status === 409)
@@ -97,17 +121,19 @@ export function useLibrary(user: User | null, loading: boolean) {
     if (snapshot) showSnapshot(snapshot);
   }
 
-  async function save(next: Library) {
+  async function save(next: Library, importInfo?: ImportInfo) {
     if (user) {
       if (!ready || revision === null || problem) throw Error("Open your cloud library first.");
       device.current ||= crypto.randomUUID();
       const changes = difference(library, next);
-      if (!Object.values(changes).some((items) => items.length)) return;
+      if (!Object.values(changes).some((items) => items.length))
+        return importInfo ? reportTransfer(user, importInfo) : "";
       const request: Operation = {
         deviceID: device.current,
         operationID: crypto.randomUUID(),
         baseRevision: revision,
         changes,
+        importInfo,
       };
       const body = JSON.stringify(request);
       // A dropped response may follow a committed transaction. Reuse the same operation ID.

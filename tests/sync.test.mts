@@ -80,7 +80,15 @@ test("sign-in failures give actionable messages without sharing provider details
 });
 
 test("every sync route requires a verified account before library access", async () => {
-  for (const route of ["operations", "changes", "snapshot"] as const) {
+  for (const route of [
+    "operations",
+    "changes",
+    "snapshot",
+    "profile",
+    "saveProfile",
+    "transfers",
+    "recordTransfer",
+  ] as const) {
     const res = await createHandler(route)(new Request("https://example.org/"));
     assert.equal(res.status, 401);
     assert.match(res.headers.get("cache-control")!, /no-store/);
@@ -88,6 +96,26 @@ test("every sync route requires a verified account before library access", async
       request("example"),
     );
     assert.equal(forbidden.status, 403);
+  }
+});
+test("an import can only add records, never edit, trash or restore existing ones", () => {
+  const importInfo = { source: "file", skipped: 0 };
+  const importing = parseOperation({ ...op, importInfo });
+  assert.deepEqual(applyOperation(empty, importing), lib);
+  assert.throws(() => applyOperation(lib, importing), /invalid_import/);
+  const trashed = moveToTrash(lib, lib.meetings[0]);
+  for (const [before, after] of [
+    [lib, trashed],
+    [trashed, lib],
+  ]) {
+    const changes = difference(before, after);
+    assert.throws(
+      () => applyOperation(before, parseOperation({ ...op, importInfo, changes })),
+      /invalid_import/,
+    );
+  }
+  for (const extra of [{ source: "calendar" }, { skipped: -1 }, { file: "private.json" }]) {
+    assert.throws(() => parseOperation({ ...op, importInfo: { ...importInfo, ...extra } }), SyncError);
   }
 });
 test("version 1 transfers, folder promotion, Trash and restore round-trip as deltas", () => {

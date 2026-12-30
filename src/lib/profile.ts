@@ -1,13 +1,24 @@
+export type MeetingsProfile = {
+  fullName: string | null;
+  picture: string; // "gravatar", "initials", a shared HTTPS photo or a local preview
+  gravatar?: string;
+  jobTitle: string | null;
+  bio: string | null;
+};
+
+export const pictureSize = 192;
+export const jpegPrefix = "data:image/jpeg;base64,";
+
 type Profile = {
   displayName: string | null;
   email: string | null;
   emailVerified: boolean;
 };
 
-export function accountProfile(user: Profile) {
+export function accountProfile(user: Profile, settings?: MeetingsProfile) {
   const email = user.email?.trim() ?? "";
   const relay = email.toLowerCase().endsWith("@privaterelay.appleid.com");
-  const displayName = user.displayName?.trim();
+  const displayName = settings?.fullName ?? user.displayName?.trim();
   const name =
     (displayName && !displayName.includes("@") && displayName) ||
     (relay ? "Apple account" : email.split("@")[0]) ||

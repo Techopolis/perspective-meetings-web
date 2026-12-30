@@ -33,3 +33,10 @@ test("Gravatar uses a normalized SHA-256 email hash and requests no default imag
     "https://gravatar.com/avatar/b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514?s=80&d=404&r=g",
   );
 });
+
+test("Meetings overrides stay separate from the account name and honor relay privacy", () => {
+  const settings = { fullName: "Taylor Doe", picture: "initials", jobTitle: null, bio: null };
+  const profile = accountProfile({ ...user, email: "x@privaterelay.appleid.com" }, settings);
+  assert.deepEqual(profile, { name: "Taylor Doe", initials: "TD", avatarEmail: "" });
+  assert.deepEqual(accountProfile(user, { ...settings, fullName: null }), accountProfile(user));
+});

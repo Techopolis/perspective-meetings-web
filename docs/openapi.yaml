@@ -23,6 +23,60 @@ paths:
                   uid: {type: string}
                   emailVerified: {type: boolean}
         default: {$ref: '#/components/responses/Error'}
+  /me/profile:
+    get:
+      operationId: getProfile
+      summary: Read the verified user's shared My Techopolis profile
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: saveProfile
+      summary: Update the shared My Techopolis profile (128,000 bytes maximum)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProfileUpdate'}
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        default: {$ref: '#/components/responses/Error'}
+  /me/transfers:
+    get:
+      operationId: listTransfers
+      summary: Recent imports and prepared exports for the verified user, newest first
+      responses:
+        '200':
+          description: Recorded transfers
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  allOf:
+                    - {$ref: '#/components/schemas/TransferCounts'}
+                    - type: object
+                      required: [at]
+                      properties:
+                        at: {type: string, format: date-time}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: reportBrowserTransfer
+      summary: Report a prepared export or confirmed import with no additions (512 bytes maximum)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/TransferCounts'}
+                - if: {properties: {source: {enum: [file, browser]}}}
+                  then: {properties: {meetings: {const: 0}, folders: {const: 0}}}
+              unevaluatedProperties: false
+      responses:
+        '204': {description: Report recorded}
+        default: {$ref: '#/components/responses/Error'}
   /sync/snapshot:
     get:
       operationId: getSnapshot
@@ -72,6 +126,19 @@ components:
       scheme: bearer
       bearerFormat: Firebase ID token
   responses:
+    Profile:
+      description: Current Meetings profile
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [fullName, picture, jobTitle, bio]
+            properties:
+              fullName: {type: [string, 'null']}
+              picture: {type: string, description: "initials, gravatar or an HTTPS photo URL"}
+              gravatar: {type: string, format: uri}
+              jobTitle: {type: [string, 'null']}
+              bio: {type: [string, 'null']}
     Error:
       description: >-
         400 invalid request, 401 token required or invalid, 403 email verification required,
@@ -92,6 +159,33 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Snapshot'}
   schemas:
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        fullName: {type: string, minLength: 1, maxLength: 120}
+        jobTitle: {type: [string, 'null'], maxLength: 120}
+        bio: {type: [string, 'null'], maxLength: 500}
+        picture:
+          type: string
+          description: 'Omit to keep the current picture. Use initials, gravatar or a 192 by 192 JPEG data URL.'
+          pattern: '^(initials|gravatar|data:image/jpeg;base64,[A-Za-z0-9+/]+=*)$'
+    ImportInfo:
+      type: object
+      required: [source, skipped]
+      properties:
+        source: {enum: [file, browser]}
+        skipped: {type: integer, minimum: 0, maximum: 5000}
+    TransferCounts:
+      type: object
+      required: [meetings, folders, source]
+      properties:
+        meetings: {type: integer, minimum: 0, maximum: 5000}
+        folders: {type: integer, minimum: 0, maximum: 1000}
+      oneOf:
+        - {$ref: '#/components/schemas/ImportInfo'}
+        - properties: {source: {const: export}}
     Revision:
       type: string
       pattern: '^(0|[1-9][0-9]{0,18})$'
@@ -146,6 +240,10 @@ components:
         deviceID: {type: string, format: uuid}
         operationID: {type: string, format: uuid}
         baseRevision: {$ref: '#/components/schemas/Revision'}
+        importInfo:
+          description: Optional for additive imports only. Included in the operation receipt.
+          allOf: [{$ref: '#/components/schemas/ImportInfo'}]
+          unevaluatedProperties: false
         changes:
           type: object
           additionalProperties: false

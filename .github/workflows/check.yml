@@ -31,6 +31,7 @@ jobs:
           done
           docker exec postgres createuser -U postgres sync_app
           docker exec -i postgres psql -X -U postgres -d sync -v app_role=sync_app < db/001_sync.sql
+          docker exec -i postgres psql -X -U postgres -d sync < db/002_transfers.sql
           docker run --rm --network sync-test -e MEETINGS_TEST_DATABASE_URL=postgresql://sync_app@postgres/sync meetings-check npm test
       - name: Check the running release
         shell: bash

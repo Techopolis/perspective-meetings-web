@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import pg from "pg";
 import { empty, type Library } from "../lib/library.ts";
-import type { Operation, Snapshot } from "../lib/sync.ts";
+import type { Operation, Snapshot, Transfer, TransferCounts } from "../lib/sync.ts";
 import { applyOperation, SyncError } from "./operations.ts";
 
 type Row = { revision: string; payload: Buffer | null };
@@ -28,6 +28,23 @@ export function store(pool: pg.Pool, master: Buffer) {
     decipher.setAuthTag(bytes.subarray(12, 28));
     const data = Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]);
     return JSON.parse(data.toString("utf8"));
+  }
+
+  async function transfers(owner: string): Promise<Transfer[]> {
+    const { rows } = await pool.query("SELECT transfers FROM meetings.libraries WHERE owner_id = $1", [
+      owner,
+    ]);
+    return rows[0]?.transfers ?? [];
+  }
+
+  async function recordTransfer(owner: string, counts: TransferCounts, db: pg.Pool | pg.PoolClient = pool) {
+    // Prepend and trim under the same owner lock, including concurrent browser exports.
+    await db.query(
+      `INSERT INTO meetings.libraries (owner_id, revision, transfers)
+       VALUES ($1, 0, jsonb_build_array($2::jsonb || jsonb_build_object('at', clock_timestamp())))
+       ON CONFLICT (owner_id) DO UPDATE SET transfers = (excluded.transfers || libraries.transfers) - 20`,
+      [owner, JSON.stringify(counts)],
+    );
   }
 
   async function snapshot(owner: string, after?: string): Promise<Snapshot | null> {
@@ -76,6 +93,17 @@ export function store(pool: pg.Pool, master: Buffer) {
         "UPDATE meetings.libraries SET revision=$2, payload=$3, updated_at=now() WHERE owner_id=$1",
         [owner, revision, seal(owner, revision, library)],
       );
+      if (op.importInfo) {
+        await recordTransfer(
+          owner,
+          {
+            ...op.importInfo,
+            meetings: op.changes.meetings.length,
+            folders: op.changes.folders.length,
+          },
+          db,
+        );
+      }
       await db.query(
         "INSERT INTO meetings.receipts(owner_id,operation_id,fingerprint,revision) VALUES($1,$2,$3,$4)",
         [owner, op.operationID, fingerprint, revision],
@@ -97,10 +125,10 @@ export function store(pool: pg.Pool, master: Buffer) {
 
   async function ready() {
     await pool.query(
-      "SELECT l.revision, l.payload, r.fingerprint FROM meetings.libraries l JOIN meetings.receipts r USING (owner_id) LIMIT 0",
+      "SELECT l.revision, l.payload, l.transfers, r.fingerprint FROM meetings.libraries l JOIN meetings.receipts r USING (owner_id) LIMIT 0",
     );
   }
-  return { snapshot, commit, ready };
+  return { snapshot, commit, transfers, recordTransfer, ready };
 }
 
 const shared = globalThis as typeof globalThis & { meetingsStore?: ReturnType<typeof store> };

@@ -37,12 +37,13 @@ import {
 } from "../lib/library";
 import { Modal } from "./modal";
 import { useAccount, AccountControls, type Account } from "./account";
-import { browserLibrary, useLibrary } from "./use-library";
+import { browserLibrary, reportTransfer, useLibrary } from "./use-library";
+import { countLabel, type ImportInfo } from "../lib/sync";
 
 type Panel =
   | { kind: "Add meeting" | "Edit meeting" | "Meeting details" | "Move to Trash"; meeting?: Meeting }
   | { kind: "New folder" | "Edit folder" | "Delete folder"; folder?: Folder }
-  | { kind: "Import meetings"; next: Library; skipped: number }
+  | ({ kind: "Import meetings"; next: Library } & ImportInfo)
   | { kind: "Export meetings" | "Help" };
 
 function message(error: unknown) {
@@ -119,13 +120,13 @@ function LibraryScreen({ account }: { account: Account }) {
     setStatus("");
     setReveal(false);
   }
-  async function change(next: Library, confirmation: string, target = location) {
+  async function change(next: Library, confirmation: string, target = location, importInfo?: ImportInfo) {
     setBusy(true);
     try {
-      await save(next);
+      const warning = await save(next, importInfo);
       show(null);
       navigate(target);
-      setStatus(confirmation);
+      setStatus(confirmation + (warning ?? ""));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -145,10 +146,11 @@ function LibraryScreen({ account }: { account: Account }) {
       setBusy(false);
     }
   }
-  function preview(incoming: Library) {
+  function preview(incoming: Library, source: ImportInfo["source"]) {
     const next = merge(library, incoming);
     show({
       kind: "Import meetings",
+      source,
       next,
       skipped: incoming.meetings.length - next.meetings.length + library.meetings.length,
     });
@@ -160,7 +162,7 @@ function LibraryScreen({ account }: { account: Account }) {
         setStatus("This browser has no meetings or folders to import.");
         return;
       }
-      preview(incoming);
+      preview(incoming, "browser");
     } catch {
       setError("Could not open this browser’s library. Check site data permissions.");
     }
@@ -172,14 +174,14 @@ function LibraryScreen({ account }: { account: Account }) {
     try {
       if (file.size > byteLimit) throw Error("Choose a JSON file of 10 MB or less.");
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      preview(readLibrary(text));
+      preview(readLibrary(text), "file");
     } catch (e) {
       setError("Import failed. " + message(e));
     } finally {
       setBusy(false);
     }
   }
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!panel || busy) return;
     const data = new FormData(event.currentTarget);
@@ -218,7 +220,10 @@ function LibraryScreen({ account }: { account: Account }) {
           if (selected) void change(moveToTrash(library, selected), "Meeting moved to Trash.");
           break;
         case "Import meetings":
-          void change(panel.next, "Import complete.", "all");
+          void change(panel.next, "Import complete.", "all", {
+            source: panel.source,
+            skipped: panel.skipped,
+          });
           break;
         case "Export meetings": {
           const blob = new Blob([exportLibrary(library)], { type: "application/json" });
@@ -227,8 +232,18 @@ function LibraryScreen({ account }: { account: Account }) {
           a.download = "perspective-meetings.json";
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+          let warning = "";
+          if (user) {
+            setBusy(true);
+            warning = await reportTransfer(user, {
+              source: "export",
+              meetings: library.meetings.length,
+              folders: library.folders.length,
+            });
+            setBusy(false);
+          }
           show(null);
-          setStatus("Export prepared.");
+          setStatus("Export prepared." + warning);
           break;
         }
       }
@@ -280,7 +295,15 @@ function LibraryScreen({ account }: { account: Account }) {
           account={account}
           busy={busy}
           refresh={sync}
-          copyLocal={disabled ? undefined : copyLocal}
+          transfers={
+            disabled
+              ? undefined
+              : {
+                  copyLocal,
+                  importFile: () => importer.current?.click(),
+                  exportFile: () => show({ kind: "Export meetings" }),
+                }
+          }
         />
       </header>
       <div className="workspace">
@@ -508,14 +531,15 @@ function LibraryScreen({ account }: { account: Account }) {
               <h3>Privacy and storage</h3>
               <p>
                 {user
-                  ? "Changes save online, including full meeting links and passcodes. Choose Sync now to get the latest library. To bring in local meetings, select your account name and then Import from this browser. This leaves your browser copy intact."
+                  ? "Changes save online, including full meeting links and passcodes. Choose Sync now to get the latest library. To copy local meetings, select your account name, Imports and exports, then Import from this browser. Your browser copy stays intact."
                   : "Anyone using this browser profile can read local meetings. Clearing site data removes them. Signing in opens a separate cloud library."}{" "}
                 Keep exports private.
               </p>
               {user && (
                 <p>
-                  Your account picture comes from Gravatar using a hash of your verified email address.
-                  Apple private relay addresses are skipped. If no photo is available, you’ll see initials.
+                  Select your account name to edit your shared My Techopolis profile or review recent
+                  transfers. You can upload a picture, use initials or look up a Gravatar with a hash of your
+                  verified email. Apple private relay addresses are skipped.
                 </p>
               )}
               <button className="primary" onClick={() => show(null)}>
@@ -629,10 +653,10 @@ function LibraryScreen({ account }: { account: Account }) {
               )}
               {panel.kind === "Import meetings" && (
                 <p>
-                  Add {panel.next.meetings.length - library.meetings.length} meetings and{" "}
-                  {panel.next.folders.length - library.folders.length} folders to{" "}
-                  {user ? "your My Techopolis library" : "this browser"}? Skipping {panel.skipped} existing
-                  meetings, including matches in Trash.
+                  Add {countLabel(panel.next.meetings.length - library.meetings.length, "meeting")} and{" "}
+                  {countLabel(panel.next.folders.length - library.folders.length, "folder")} to{" "}
+                  {user ? "your My Techopolis library" : "this browser"}? Skipping{" "}
+                  {countLabel(panel.skipped, "meeting")} already in your library, including matches in Trash.
                 </p>
               )}
               {panel.kind === "Export meetings" && (
@@ -641,6 +665,10 @@ function LibraryScreen({ account }: { account: Account }) {
                   any passcodes. Trash is excluded. Keep the file private.
                 </p>
               )}
+              {busy && panel.kind === "Export meetings" && (
+                <p role="status">Export prepared. Saving history...</p>
+              )}
+              {busy && panel.kind === "Import meetings" && <p role="status">Importing...</p>}
               <div className="actions">
                 <button type="button" disabled={busy} onClick={() => show(null)}>
                   Cancel

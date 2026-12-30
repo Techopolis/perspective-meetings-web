@@ -169,6 +169,8 @@ header {
 .account-avatar img {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 .tools {
@@ -398,7 +400,8 @@ dialog label {
   margin: 17px 0;
   font-weight: 550;
 }
-dialog input,
+dialog input:where(:not([hidden])),
+.settings textarea,
 select {
   width: 100%;
   display: block;
@@ -545,4 +548,128 @@ dialog .link {
   content: "";
   flex: 1;
   border-top: 1px solid #626262;
+}
+
+.device dialog:has(.settings) {
+  width: min(610px, 94vw);
+}
+.settings .signed-in,
+.picture-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.settings .signed-in {
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 12px 14px;
+  background: var(--panel);
+  border-radius: 12px;
+}
+.settings .signed-in button {
+  color: var(--sky);
+}
+.settings [role="tablist"] {
+  margin: 16px 0 22px;
+  display: flex;
+  gap: 10px;
+  border-bottom: 1px solid #505050;
+}
+.settings [role="tab"] {
+  color: var(--muted);
+  border-radius: 5px 5px 0 0;
+  border-bottom: 3px solid transparent;
+}
+.settings [role="tab"][aria-selected="true"] {
+  color: var(--sky);
+  border-bottom-color: currentColor;
+  font-weight: 650;
+}
+.settings button[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: default;
+}
+.settings h3 {
+  margin: 0 0 8px;
+}
+.settings .account-avatar {
+  width: 80px;
+  height: 80px;
+  font-size: 1.6rem;
+}
+.picture-row > div {
+  flex: 1 1 15rem;
+}
+.picture-row small,
+.settings input + small {
+  margin-top: 6px;
+}
+.settings label.gravatar {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  padding-block: 4px;
+}
+.gravatar input {
+  flex: none;
+  margin: 3px 0 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sky);
+}
+.settings .actions [role="status"] {
+  margin: 0 auto 0 0;
+  flex: 1 1 10rem;
+}
+.settings .actions [role="status"]:empty {
+  display: none;
+}
+.settings .transfer-actions {
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.settings [role="tabpanel"] > p {
+  font-size: 0.93rem;
+}
+.transfer {
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-block: 14px;
+}
+.transfer > div {
+  flex: 1 1 11rem;
+}
+.transfer-result {
+  font-weight: 550;
+  color: #9be6cb;
+  font-size: 0.9rem;
+}
+@media (max-width: 480px) {
+  .settings [role="tab"] {
+    padding-inline: 6px;
+  }
+  .settings .signed-in button {
+    padding-inline: 0;
+  }
+  .settings .transfer-actions button {
+    flex: 1 1 auto;
+  }
+  .transfer .symbol {
+    display: none;
+  }
+}
+
+.settings textarea {
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  resize: vertical;
+}
+.settings .shared-profile-note {
+  font-size: 0.92rem;
+}
+.settings label:has(textarea) {
+  margin-bottom: 4px;
 }

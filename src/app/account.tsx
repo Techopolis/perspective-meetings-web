@@ -21,9 +21,10 @@ import {
 } from "firebase/auth";
 import { Laptop, LogIn, RefreshCw } from "lucide-react";
 import { prepareApple } from "../lib/apple";
-import { accountProfile, gravatarUrl } from "../lib/profile";
+import { accountProfile } from "../lib/profile";
 import { providerProblem, type Provider } from "../lib/providers";
 import { Modal } from "./modal";
+import { AccountAvatar, ProfileSettings, useMeetingsProfile, type TransferActions } from "./profile-settings";
 
 export function useAccount() {
   const [auth, setAuth] = useState<Auth | null>(null);
@@ -86,50 +87,16 @@ function authProblem(e: unknown, provider?: Provider) {
   return "Could not complete the request. Check your My Techopolis email and password or try again later.";
 }
 
-function AccountAvatar({ email, initials }: { email: string; initials: string }) {
-  const [src, setSrc] = useState<string>();
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => {
-    let active = true;
-    gravatarUrl(email)
-      .then((url) => {
-        if (active) setSrc(url);
-      })
-      .catch(() => {
-        // Initials remain available when Web Crypto or Gravatar is unavailable.
-      });
-    return () => {
-      active = false;
-    };
-  }, [email]);
-  return (
-    <span className="account-avatar" aria-hidden="true">
-      {!loaded && initials}
-      {src && (
-        <img
-          src={src}
-          alt=""
-          width="32"
-          height="32"
-          referrerPolicy="no-referrer"
-          onLoad={() => setLoaded(true)}
-          onError={() => setSrc(undefined)}
-        />
-      )}
-    </span>
-  );
-}
-
 export function AccountControls({
   account,
   busy,
   refresh,
-  copyLocal,
+  transfers,
 }: {
   account: Account;
   busy: boolean;
   refresh: () => void;
-  copyLocal?: () => void;
+  transfers?: TransferActions;
 }) {
   const { auth, user, providers, appleServiceId, loading, unavailable } = account;
   const [open, setOpen] = useState(!!user && !user.emailVerified);
@@ -224,7 +191,19 @@ export function AccountControls({
     });
   }
 
-  const profile = user && accountProfile(user);
+  const settings = useMeetingsProfile(user);
+  const profile = user && accountProfile(user, settings.profile);
+  function logout() {
+    if (auth)
+      void perform(async () => {
+        await signOut(auth);
+        setOpen(false);
+      });
+  }
+  function transfer(action: () => void) {
+    setOpen(false);
+    action();
+  }
   if (loading) return <span className="device">Opening library…</span>;
   return (
     <div className="device">
@@ -238,20 +217,18 @@ export function AccountControls({
           )}
           <button
             className="outline account-button"
-            aria-label={profile.name + ", My Techopolis account"}
+            aria-label={
+              profile.name + ", My Techopolis account" + (user.emailVerified ? ", profile settings" : "")
+            }
             aria-haspopup="dialog"
-            title={profile.name}
+            title={user.emailVerified ? "Profile settings" : profile.name}
             disabled={busy}
             onClick={() => {
               choose("Sign in");
               setOpen(true);
             }}
           >
-            <AccountAvatar
-              key={profile.avatarEmail}
-              email={profile.avatarEmail}
-              initials={profile.initials}
-            />
+            <AccountAvatar user={user} settings={settings.profile} />
             <bdi>{profile.name}</bdi>
           </button>
         </>
@@ -279,7 +256,9 @@ export function AccountControls({
         <Modal
           title={
             user
-              ? "My Techopolis"
+              ? user.emailVerified
+                ? "Profile settings"
+                : "My Techopolis"
               : mode === "Create account"
                 ? "Create a My Techopolis account"
                 : mode === "Reset password"
@@ -290,74 +269,58 @@ export function AccountControls({
             if (!sending) setOpen(false);
           }}
         >
-          {user ? (
+          {user?.emailVerified ? (
+            <ProfileSettings
+              user={user}
+              settings={settings}
+              busy={sending}
+              setBusy={setSending}
+              logout={logout}
+              actions={
+                transfers && {
+                  copyLocal: () => transfer(transfers.copyLocal),
+                  importFile: () => transfer(transfers.importFile),
+                  exportFile: () => transfer(transfers.exportFile),
+                }
+              }
+            />
+          ) : user ? (
             <>
               <p>
                 Signed in as <strong>{user.email}</strong>
               </p>
-              {user.emailVerified ? (
-                <>
-                  <p>
-                    Edits save to your cloud library. Choose Sync now to check for changes from another
-                    device. Sign out to return to this browser’s library.
-                  </p>
-                  {copyLocal && (
-                    <button
-                      className="outline"
-                      onClick={() => {
-                        setOpen(false);
-                        copyLocal();
-                      }}
-                    >
-                      Import from this browser
-                    </button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>
-                    Verify your email before saving meetings online. Open the link in your email, then check
-                    verification here.
-                  </p>
-                  <button
-                    className="outline"
-                    disabled={sending}
-                    onClick={() =>
-                      perform(async () => {
-                        await sendEmailVerification(user);
-                        setStatus("Verification email sent. Check your inbox.");
-                      })
-                    }
-                  >
-                    Send verification email
-                  </button>
-                  <button
-                    disabled={sending}
-                    onClick={() =>
-                      perform(async () => {
-                        await user.reload();
-                        if (user.emailVerified) {
-                          await user.getIdToken(true);
-                          window.location.reload();
-                        } else setStatus("Your email is still unverified.");
-                      })
-                    }
-                  >
-                    Check verification
-                  </button>
-                </>
-              )}
+              <p>
+                Verify your email before saving meetings online. Open the link in your email, then check
+                verification here.
+              </p>
+              <button
+                className="outline"
+                disabled={sending}
+                onClick={() =>
+                  perform(async () => {
+                    await sendEmailVerification(user);
+                    setStatus("Verification email sent. Check your inbox.");
+                  })
+                }
+              >
+                Send verification email
+              </button>
+              <button
+                disabled={sending}
+                onClick={() =>
+                  perform(async () => {
+                    await user.reload();
+                    if (user.emailVerified) {
+                      await user.getIdToken(true);
+                      window.location.reload();
+                    } else setStatus("Your email is still unverified.");
+                  })
+                }
+              >
+                Check verification
+              </button>
               <div className="actions">
-                <button
-                  className="primary"
-                  disabled={sending}
-                  onClick={() =>
-                    perform(async () => {
-                      await signOut(auth);
-                      setOpen(false);
-                    })
-                  }
-                >
+                <button className="primary" disabled={sending} onClick={logout}>
                   Sign out
                 </button>
               </div>

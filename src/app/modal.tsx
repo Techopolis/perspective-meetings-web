@@ -7,7 +7,9 @@ export function Modal({ title, children, close }: { title: string; children: Rea
   useLayoutEffect(() => {
     const element = ref.current!;
     element.showModal();
-    element.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus();
+    element
+      .querySelector<HTMLElement>('[role="tab"][aria-selected="true"], input:not([hidden],[type=hidden])')
+      ?.focus();
     return () => element.close();
   }, []);
   return (

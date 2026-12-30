@@ -2,12 +2,24 @@ import type { Folder, Library, Meeting } from "./library.ts";
 
 export type Snapshot = Library & { revision: string };
 export type Changes = Library & { deletedFolderIDs: string[] };
+export type ImportInfo = { source: "file" | "browser"; skipped: number };
+export type Transfer = TransferCounts & { at: string };
+export type TransferCounts = {
+  meetings: number;
+  folders: number;
+} & (ImportInfo | { source: "export" });
+
 export type Operation = {
   deviceID: string;
   operationID: string;
   baseRevision: string;
   changes: Changes;
+  importInfo?: ImportInfo;
 };
+
+export function countLabel(count: number, item: "meeting" | "folder") {
+  return count + " " + item + (count === 1 ? "" : "s");
+}
 
 // Only send changed records. Omitting a meeting can never delete it.
 export function difference(before: Library, after: Library): Changes {

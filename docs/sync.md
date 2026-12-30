@@ -8,6 +8,15 @@ The service root is `https://perspectivemeetings.com/api/v1`. Use the same Fireb
 
 `GET /me` returns `uid` and `emailVerified`. Partition the local store, pending operations and cursor by service URL and UID. Stop syncing on sign-out. Sync requires a verified email. After verification, refresh the ID token. On a 401 refresh once and then prompt for sign-in. Only ID tokens issued for the configured project through password, Apple or Google sign-in are accepted. Signature, issuer, audience and timestamps are checked. Already issued tokens can work until expiry. Device revocation and native browser sign-in handoff remain future work.
 
+## Profile and web transfers
+
+The following endpoints require the same verified identity as sync. The server takes ownership from the token. These fields never appear in library snapshots or v1 JSON exports. Profile edits and browser reports do not advance the library revision.
+
+- Read `GET /me/profile`. Send only changed fields to `PATCH /me/profile` including `fullName` (1–120 characters), `jobTitle` (up to 120), `bio` (up to 500) and `picture` (initials, gravatar or a 192 × 192 JPEG data URL). The limit is 128,000 bytes. The Meetings server verifies the My Techopolis token and forwards only profile requests to `https://techopolis.app/api/account/profile`. The website stores shared profile fields and validates thumbnails. Meetings checks the returned UID. If the service is unavailable, profile writes fail without creating local overrides. Transfer history and meetings remain in the Meetings database.
+- `GET /me/transfers` returns up to 20 recent entries, newest first. Each stores only the server time, source, meeting and folder counts, and skipped meeting count for imports. Ordinary edits have no transfer record. Earlier sync receipts lack the source and cannot be backfilled.
+- For additive imports include `"importInfo":{"source":"file","skipped":0}` (or source `browser`) in the operation. Only new records are allowed. The server records their counts in the same transaction as the import. Replaying an operation does not duplicate the entry.
+- After preparing a download, report active counts with `POST /me/transfers` and source `export`. For a confirmed import with no additions, send source `file` or `browser`, both counts zero and the number skipped. These browser reports are best effort, limited to 512 bytes. A report cannot establish whether a file reached disk. Do not retry the transfer if the report fails.
+
 ## First connection and downloads
 
 1. Keep a local backup. Ask before copying existing meetings and folders into the cloud library. Keep CloudKit, device storage and Windows folder sync separate from this new library.
