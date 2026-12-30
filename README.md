@@ -10,7 +10,11 @@ Choose **Add meeting** to save a full link. Open a meeting for details, edit it 
 
 **This browser only** keeps links in your current profile. Anyone with access to that profile can read them. Clearing site data, private browsing or changing domains can leave you without your library. Export a copy before switching browsers.
 
-**Sign in** with your My Techopolis account to open your separate cloud library. Use your email and password or choose Google or Apple when available. Use the same sign-in method on each device. Choosing Hide My Email with Apple may create a separate account. Cloud sync requires a verified email. Online changes save to the server. Choose **Sync now** to fetch newer changes in another tab or on another device. If someone else edited the library first, keep a copy of your draft before refreshing. Sign out on shared devices.
+Choose **Sign in** to open the My Techopolis sign-in page. Use your email and password or choose Google or Apple when available. Use the same sign-in method on each device. Choosing Hide My Email with Apple may create a separate account. Choose **Forgot password?** for a reset link or **Back to Meetings** to return to your browser library.
+
+New users can choose **Create an account**. If you sign up with email, open the verification link in your inbox and choose **Check verification** in Meetings. You can request another email from the verification page.
+
+Signing in with a verified email opens your separate cloud library. Online changes save to the server. Choose **Sync now** to fetch newer changes in another tab or on another device. If someone else edited the library first, keep a copy of your draft before refreshing. Sign out on shared devices.
 
 Select your name in the header to open **Profile settings** after verifying your email. Your name, photo, job title and bio come from [My Techopolis](https://techopolis.app/profile). **Save changes** updates your shared profile. Other connected sites see your changes when they reload. If you write Techopolis blog posts, your name, photo and bio can also appear on them.
 

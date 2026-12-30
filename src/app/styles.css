@@ -31,7 +31,8 @@ button,
 a {
   touch-action: manipulation;
 }
-button {
+button,
+.account-link {
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
@@ -47,10 +48,12 @@ button {
   font-weight: 500;
   cursor: pointer;
 }
-button:hover:not(:disabled) {
+button:hover:not(:disabled),
+.account-link:hover {
   background: #282828;
 }
-button:disabled {
+button:disabled,
+.account-link[aria-disabled="true"] {
   opacity: 0.55;
   cursor: default;
 }
@@ -63,7 +66,8 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background: #fff;
 }
-button.outline {
+button.outline,
+.account-link {
   border-color: #466072;
   color: var(--sky);
 }
@@ -140,6 +144,9 @@ header {
   max-width: 100%;
   font-size: 0.9rem;
   color: var(--muted);
+}
+.account-link {
+  text-decoration: none;
 }
 .account-button {
   padding: 5px 12px 5px 6px;
@@ -514,42 +521,6 @@ dialog .link {
 .device dialog [role="status"] {
   color: #9be6cb;
 }
-.sign-in-providers {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.sign-in-providers button {
-  border: 0;
-  padding: 0;
-  border-radius: 5px;
-  max-width: 100%;
-}
-.sign-in-providers button:hover:not(:disabled) {
-  outline: 2px solid var(--sky);
-  outline-offset: 2px;
-}
-.sign-in-providers img {
-  display: block;
-  width: min(100%, 12.375rem);
-  height: auto;
-  color: white;
-}
-.email-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 18px;
-  color: var(--muted);
-}
-.email-divider::before,
-.email-divider::after {
-  content: "";
-  flex: 1;
-  border-top: 1px solid #626262;
-}
-
 .device dialog:has(.settings) {
   width: min(610px, 94vw);
 }

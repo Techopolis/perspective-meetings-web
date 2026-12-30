@@ -36,7 +36,8 @@ import {
   type Meeting,
 } from "../lib/library";
 import { Modal } from "./modal";
-import { useAccount, AccountControls, type Account } from "./account";
+import { AccountControls } from "./account";
+import { useAccount, type Account } from "./use-account";
 import { browserLibrary, reportTransfer, useLibrary } from "./use-library";
 import { countLabel, type ImportInfo } from "../lib/sync";
 
