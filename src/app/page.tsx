@@ -3,17 +3,21 @@
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
+  ArrowUpRight,
   Check,
   ChevronRight,
   CircleHelp,
   Download,
   Folder as FolderIcon,
   FolderPlus,
+  Laptop,
   Menu,
+  Monitor,
   Pencil,
   Plus,
   RotateCcw,
   Search,
+  Smartphone,
   Trash2,
   Upload,
   Video,
@@ -53,6 +57,30 @@ function message(error: unknown) {
 
 function join(link: string) {
   window.open(link, "_blank", "noopener,noreferrer");
+}
+
+function AppDownloads() {
+  const appStore = "https://apps.apple.com/us/app/perspective-meetings/id6482987795";
+  return (
+    <section className="downloads" aria-labelledby="downloads-title">
+      <h2 id="downloads-title">Download Perspective Meetings</h2>
+      <a href={appStore} aria-label="iOS download for Perspective Meetings on the App Store">
+        <Smartphone /> iOS <ArrowUpRight />
+      </a>
+      <a
+        href={appStore + "?platform=mac"}
+        aria-label="Mac download for Perspective Meetings on the Mac App Store"
+      >
+        <Laptop /> Mac <ArrowUpRight />
+      </a>
+      <a
+        href="https://github.com/Community-Access/perspective-meetings-windows/releases/latest"
+        aria-label="Windows download for Perspective Meetings from Community Access on GitHub"
+      >
+        <Monitor /> Windows <ArrowUpRight />
+      </a>
+    </section>
+  );
 }
 
 export default function Home() {
@@ -307,6 +335,7 @@ function LibraryScreen({ account }: { account: Account }) {
           }
         />
       </header>
+      {!account.loading && !user && <AppDownloads />}
       <div className="workspace">
         <button
           className="mobile"

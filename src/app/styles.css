@@ -53,7 +53,7 @@ button:hover:not(:disabled),
   background: #282828;
 }
 button:disabled,
-.account-link[aria-disabled="true"] {
+.account-actions[inert] {
   opacity: 0.55;
   cursor: default;
 }
@@ -108,6 +108,7 @@ header,
 .tools,
 .bar,
 .device,
+.account-actions,
 footer,
 .actions,
 .breadcrumbs,
@@ -148,6 +149,20 @@ header {
 .account-link {
   text-decoration: none;
 }
+.browser-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-actions {
+  gap: 4px 16px;
+  font-size: 0.93rem;
+}
+.account-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .account-button {
   padding: 5px 12px 5px 6px;
   max-width: 100%;
@@ -182,6 +197,79 @@ header {
 }
 .tools {
   gap: 2px;
+}
+body:has(> .downloads) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.downloads + .workspace {
+  flex: 1;
+  min-height: auto;
+}
+.downloads {
+  container: downloads / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px clamp(8px, 1vw, 12px);
+  align-items: center;
+  margin: 16px clamp(16px, 3vw, 44px) 0;
+  padding: 16px 20px;
+  border: 1px solid #2c485e;
+  border-radius: 16px;
+  background: linear-gradient(110deg, #0e1c30, #0f3340);
+}
+.downloads h2 {
+  margin-right: auto;
+  font-size: 1.15rem;
+}
+.downloads a {
+  display: flex;
+  flex: 0 1 9rem;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  background: #121f2b;
+  border: 1px solid #54829d;
+  border-radius: 9px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.downloads a:hover {
+  background: #203c50;
+  border-color: var(--sky);
+}
+.downloads a svg:last-child {
+  width: 15px;
+  height: 15px;
+}
+@container downloads (width < 47rem) {
+  .downloads h2 {
+    flex-basis: 100%;
+    text-align: center;
+    font-size: 1.05rem;
+  }
+  .downloads a {
+    flex: 1;
+  }
+}
+@container downloads (width < 31rem) {
+  .downloads a {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 2px;
+    font-size: 0.93rem;
+  }
+  .downloads a svg:last-child {
+    display: none;
+  }
+}
+@container downloads (width < 16rem) {
+  .downloads a {
+    flex-basis: 100%;
+    flex-direction: row;
+  }
 }
 .workspace {
   display: flex;
@@ -446,6 +534,10 @@ dialog .link {
   .tools button {
     padding-inline: 9px;
   }
+  .downloads {
+    margin: 12px 12px 0;
+    padding: 14px;
+  }
   .workspace {
     display: block;
     margin: 8px 12px 0;
@@ -472,8 +564,10 @@ dialog .link {
 }
 @media (max-width: 590px) {
   header .tools {
-    order: 3;
     width: 100%;
+  }
+  header:not(:has(.browser-mode)) .tools {
+    order: 3;
   }
   .brand:before {
     width: 34px;
@@ -481,6 +575,9 @@ dialog .link {
   }
   .device {
     margin-left: 0;
+  }
+  .account-actions svg {
+    display: none;
   }
   .device:has(.account-button) {
     margin-left: auto;
@@ -504,6 +601,14 @@ dialog .link {
   }
 }
 @media (forced-colors: active) {
+  .downloads,
+  .browser-mode {
+    color: CanvasText;
+  }
+  .downloads a,
+  .account-actions a {
+    color: LinkText;
+  }
   button[aria-current] {
     border: 2px solid Highlight;
   }

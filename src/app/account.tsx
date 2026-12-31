@@ -48,19 +48,16 @@ export function AccountControls({
   if (!user) {
     return (
       <div className="device">
-        <Laptop />
-        This browser only
+        <span className="browser-mode">
+          <Laptop /> This browser only
+        </span>
         {auth && (
-          <Link
-            className="account-link"
-            href="/login"
-            aria-disabled={busy}
-            onClick={(event) => {
-              if (busy) event.preventDefault();
-            }}
-          >
-            <LogIn /> Sign in
-          </Link>
+          <div className="account-actions" inert={busy}>
+            <Link className="account-link" href="/login">
+              <LogIn /> Sign in
+            </Link>
+            <Link href="/signup">Sign up</Link>
+          </div>
         )}
         {unavailable && <button onClick={() => window.location.reload()}>Retry sign-in</button>}
       </div>
